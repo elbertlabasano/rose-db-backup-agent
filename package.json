@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "engines": { "node": "24.x" },
-  "scripts": { "start": "node index.js", "test": "node --test", "decrypt": "node scripts/decrypt.js", "auth:google": "node scripts/auth-google.js", "drive:check": "node scripts/check-drive.js" },
+  "scripts": { "start": "node index.js", "test": "node --test", "backup:databases": "node scripts/backup-databases.js", "decrypt": "node scripts/decrypt.js", "auth:google": "node scripts/auth-google.js", "drive:check": "node scripts/check-drive.js" },
   "dependencies": { "archiver": "^7.0.1", "chokidar": "^4.0.3", "dotenv": "^16.4.7", "googleapis": "^144.0.0" }
 }

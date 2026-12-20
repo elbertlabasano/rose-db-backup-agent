@@ -4,5 +4,6 @@ credentials/
 temp/
 data/
 logs/
+migration/
 *.enc
 *.zip

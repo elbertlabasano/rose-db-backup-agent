@@ -68,6 +68,38 @@ This command reads `ENCRYPTION_KEY` from the environment or `.env`. It authentic
 
 ## Background operation
 
-For Windows, register `node.exe` with NSSM, using this repository as the working directory and `index.js` as the argument. Configure automatic startup, restart on failure, and a service identity with read access to backups and write access to processing directories. For Linux, use systemd with `ExecStart=/absolute/path/to/node /absolute/path/to/index.js`, `WorkingDirectory` set to this project, an appropriate `User`, and `Restart=on-failure`.
+### Daily local database exports
+
+`npm run backup:databases` exports `billing_tracking_laravel` and `quarry_billing` from local MariaDB into the configured `WATCH_FOLDER`. Each database gets a unique UTC-dated `.sql` file. Exports include data, schema, routines, events, and triggers; InnoDB tables use a consistent transaction snapshot. Avoid schema changes while an export is running. A `.partial` file is renamed only after successful completion, so the Drive agent never uploads an unfinished export. Failed exports are removed and logged; other databases are still attempted. Existing backups are retained.
+
+The default executable is `C:/WebServer/mysql/bin/mysqldump.exe`, using TCP `127.0.0.1:3306` and user `root` without a password. Override the `DB_BACKUP_*` settings shown in `.env.example` if needed. `DB_BACKUP_PASSWORD`, when configured, is passed through the child process environment instead of command arguments. Exports do not require Google credentials; Drive upload runs separately through the agent. Results are logged in `LOG_FOLDER/database-backup.jsonl`.
+
+Install the daily **6:00 PM local time** Windows task for the signed-in user:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-daily-backup-task.ps1 -At 18:00 -Interactive
+```
+
+`-Interactive` requires that user to be signed in. Omitting it requests an S4U task that runs even while signed out, without storing a Windows password; Windows may require administrator rights to register it, and its local database and output folder must be accessible to that user. The task catches up after missed schedules when Windows can run it, retries failures three times at ten-minute intervals, prevents overlapping scheduled runs, and allows up to six hours per run. The installer refuses to overwrite an existing task. Use `Start-ScheduledTask -TaskName 'Rose Daily Database Backup'` to run it immediately. The computer must be powered on; the separate Drive uploader still requires sign-in under its current configuration.
+
+### Agent startup
+
+For Windows Task Scheduler, run the following PowerShell command as the Windows user who configured the agent:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-scheduled-task.ps1
+```
+
+This creates and starts **Rose DB Backup Agent**. It launches in the background 30 seconds after that user signs in, including after a restart. Sign-in is required; it does not run at the Windows login screen or after signing out. The task uses the detected absolute Node path and this project as its working directory, retries failures every minute (up to 999 retries), allows battery operation, prevents duplicate task instances, and has no execution time limit. The installer refuses to replace an existing task.
+
+The launcher recovers a lock left before the current Windows boot, or one whose recorded PID is no longer running. It refuses to remove a lock associated with a live PID from the current boot. Startup output goes to `logs/startup.stdout.log` and `logs/startup.stderr.log`; normal events remain in the configured log directory. View or stop the task in Task Scheduler, or use `Get-ScheduledTask -TaskName 'Rose DB Backup Agent'` and `Stop-ScheduledTask -TaskName 'Rose DB Backup Agent'`.
+
+For operation before sign-in, use a Windows service such as NSSM with automatic startup and restart on failure. For Linux, use systemd with `ExecStart=/absolute/path/to/node /absolute/path/to/index.js`, `WorkingDirectory` set to this project, an appropriate `User`, and `Restart=on-failure`.
 
 Keep `.env` and JSON credentials out of source control.
+
+## Local Windows deployment
+
+The active project is `C:\productions\rose-db-backup-agent`; use that folder for future changes. The agent and daily export task launch scripts from C:. Apache and PHP are installed at `C:\WebServer`. SQL exports remain in `E:\DatabaseBackups`, with daily exports scheduled for 18:00 Singapore time.
+
+The app migration preserved all five related task schedules, accounts, and settings, including the SYSTEM task for Rose Storage. Migration records and original task definitions are in `migration/productions-to-ssd`. Original D: folders are pre-migration snapshots; they are not kept in sync with the live C: apps.
